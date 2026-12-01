@@ -122,8 +122,10 @@ jobs:
           ls -l
           version=${TAG#v}
           dl="https://github.com/$REPO/releases/download/$TAG"
-          # This version's section of CHANGELOG.md, without its heading.
-          changes=$(awk -v v="## [$version]" 'index($0, v) == 1 {on=1; next} /^## |^\[/ {on=0} on' ../src/CHANGELOG.md | sed '/./,$!d')
+          # This version's section of CHANGELOG.md, without its heading, each
+          # wrapped bullet on one line (a release page breaks at every newline).
+          changes=$(awk -v v="## [$version]" 'index($0, v) == 1 {on=1; next} /^## |^\[/ {on=0} on' ../src/CHANGELOG.md | sed '/./,$!d' |
+            awk '/^  [^ ]/ && prev != "" {sub(/^  /, " "); printf "%s", $0; next} {if (NR>1) print ""; printf "%s", $0; prev=$0} END {print ""}')
           [ -n "$changes" ] || { echo "CHANGELOG.md has no section for $version"; exit 1; }
           notes="$changes
 

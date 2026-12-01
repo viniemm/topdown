@@ -26,8 +26,8 @@ set the version.
 ### Changed
 - An agent's page drops the agent column, a project's page the project
   column.
-- Arch install from the release downloads the package and then runs
-  `pacman -U` on the file (a URL makes pacman require a signature).
+- The README's Arch install downloads the package first and runs
+  `pacman -U` on the file (given a URL, pacman requires a signature).
 
 ## [0.9.4] - 2026-11-25
 
