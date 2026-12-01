@@ -1,0 +1,144 @@
+#!/usr/bin/env bash
+# topdown's versioning rules (docs/RELEASING.md), applied to CHANGELOG.md.
+#
+#   scripts/release check                  is a release due, and which version?
+#                                          exit 0: due, 1: not due
+#   scripts/release cut "<what's new>"     cut it: changelog, versions, tag,
+#                                          push, AUR checksum
+#   scripts/release cut --dry-run          what cut would release, changing nothing
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+REPO=viniemm/topdown
+CHANGELOG=${CHANGELOG:-CHANGELOG.md} # another file, to try the rules on
+VERSIONED=(README.md packaging/nfpm.yaml pkgbuild/PKGBUILD aur/topdown/PKGBUILD aur/topdown/.SRCINFO)
+# Paths whose changes users can see; a commit touching only others is internal.
+APP_PATHS=(cmd internal go.mod bin packaging pkgbuild aur/topdown ':!*_test.go')
+
+die() { echo "release: $*" >&2; exit 1; }
+
+current() { git describe --tags --abbrev=0 --match 'v[0-9]*.[0-9]*.[0-9]*' | sed 's/^v//'; }
+
+# unreleased: the bullets and headings under ## [Unreleased].
+unreleased() { awk '/^## \[Unreleased\]/ {on=1; next} /^## |^\[/ {on=0} on' "$CHANGELOG"; }
+
+# kind: breaking, minor, patch or none, from what's under [Unreleased].
+kind() {
+  local u sections
+  u=$(unreleased)
+  sections=$(awk '/^### / {s=$2} /^- / {print s}' <<<"$u" | sort -u)
+  if grep -q '^- \*\*Breaking' <<<"$u" || grep -qx Removed <<<"$sections"; then echo breaking
+  elif grep -qxE 'Added|Changed|Deprecated' <<<"$sections"; then echo minor
+  elif grep -qxE 'Fixed|Security' <<<"$sections"; then echo patch
+  else echo none
+  fi
+}
+
+# next <version> <kind>
+next() {
+  local major minor patch
+  IFS=. read -r major minor patch <<<"$1"
+  case $2 in
+    breaking) if ((major == 0)); then echo "0.$((minor + 1)).0"; else echo "$((major + 1)).0.0"; fi ;;
+    minor) echo "$major.$((minor + 1)).0" ;;
+    patch) echo "$major.$minor.$((patch + 1))" ;;
+  esac
+}
+
+# unrecorded: commits since the last tag that touched the app, other than
+# a release's own version-bump and checksum commits.
+unrecorded() {
+  git log --format='%h %s' "v$(current)..HEAD" -- "${APP_PATHS[@]}" | grep -vE ' (aur/topdown: the v.* checksum|topdown [0-9.]+: .*)$' || true
+}
+
+check() {
+  local cur k commits
+  cur=$(current)
+  k=$(kind)
+  commits=$(unrecorded)
+  if [[ $k == none ]]; then
+    echo "No release due: [Unreleased] in $CHANGELOG is empty (last release $cur)."
+    if [[ -n $commits ]]; then
+      echo
+      echo "But these commits since v$cur touch the app. Add their user-facing changes"
+      echo "under [Unreleased], or leave them out if they're internal:"
+      sed 's/^/  /' <<<"$commits"
+    fi
+    return 1
+  fi
+  local why=$k
+  [[ $k == breaking && $cur == 0.* ]] && why="breaking, a minor bump while 0.x"
+  echo "Release due: $cur -> $(next "$cur" "$k") ($why)."
+  echo
+  unreleased | sed '/./,$!d'
+}
+
+cut() {
+  local dry= summary=
+  for a in "$@"; do
+    case $a in
+      --dry-run) dry=1 ;;
+      *) summary=$a ;;
+    esac
+  done
+  local cur k new today
+  cur=$(current)
+  k=$(kind)
+  [[ $k != none ]] || { check || true; exit 1; }
+  new=$(next "$cur" "$k")
+  today=$(date +%F)
+  if [[ -n $dry ]]; then
+    local shown=${summary:-"<a few words>"}
+    echo "Would release $cur -> $new ($k) as \"topdown $new: $shown\", with these notes:"
+    echo
+    unreleased | sed '/./,$!d'
+    return 0
+  fi
+
+  [[ -n $summary ]] || die 'say what'"'"'s new: scripts/release cut "<a few words>"'
+  [[ $(git branch --show-current) == main ]] || die "not on main"
+  [[ -z $(git status --porcelain) ]] || die "the working tree isn't clean"
+  git fetch -q origin main
+  [[ $(git rev-parse HEAD) == $(git rev-parse origin/main) ]] || die "main isn't the same as origin/main: pull or push first"
+  git rev-parse -q --verify "refs/tags/v$new" >/dev/null && die "v$new already exists"
+  for f in "${VERSIONED[@]}"; do
+    grep -qF "$cur" "$f" || die "$f doesn't mention $cur: fix the version there first"
+  done
+
+  echo "== go vet, go test"
+  go vet ./...
+  go test ./... >/dev/null
+
+  echo "== $cur -> $new"
+  sed -i "s/^## \[Unreleased\]$/## [Unreleased]\n\n## [$new] - $today/" CHANGELOG.md
+  sed -i "s#^\[Unreleased\]: .*#[Unreleased]: https://github.com/$REPO/compare/v$new...HEAD\n[$new]: https://github.com/$REPO/releases/tag/v$new#" CHANGELOG.md
+  sed -i "s/${cur//./\\.}/$new/g" "${VERSIONED[@]}"
+  sed -i "s/^sha256sums=('.*')$/sha256sums=('SKIP')   # updpkgsums after the tag is pushed/" aur/topdown/PKGBUILD
+  sed -i 's/^\tsha256sums = .*/\tsha256sums = SKIP/' aur/topdown/.SRCINFO
+  # RELEASE_TRAILER: lines to end both commit messages with (e.g. a session link)
+  local trailer=${RELEASE_TRAILER:+$'\n\n'$RELEASE_TRAILER}
+  git commit -q -am "topdown $new: $summary$trailer"
+  git tag -a "v$new" -m "topdown $new"
+  git push -q origin main "v$new"
+
+  echo "== AUR checksum"
+  local sum="" i
+  for i in 1 2 3 4 5; do
+    sum=$(curl -sfL "https://github.com/$REPO/archive/refs/tags/v$new.tar.gz" | sha256sum | cut -d' ' -f1) && break
+    sleep 3
+  done
+  [[ -n $sum && $sum != e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 ]] ||
+    die "couldn't download the v$new tarball: put its sha256 in aur/topdown by hand"
+  sed -i "s/^sha256sums=('SKIP').*/sha256sums=('$sum')/" aur/topdown/PKGBUILD
+  sed -i "s/^\tsha256sums = SKIP/\tsha256sums = $sum/" aur/topdown/.SRCINFO
+  git commit -q -am "aur/topdown: the v$new tarball's checksum$trailer"
+  git push -q origin main
+
+  echo "Released v$new. The release workflow is building it: gh run watch"
+}
+
+case ${1:-check} in
+  check) check ;;
+  cut) shift; cut "$@" ;;
+  *) sed -n '2,8p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+esac

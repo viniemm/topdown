@@ -3,7 +3,8 @@
 What changed in each version of topdown, newest first. Versions before
 0.5.0 are omarchy-agent-launcher, the bash/fzf launcher topdown replaced.
 Only v0.4.4 and v0.9.3 onwards were tagged; the others are the commit that
-set the version.
+set the version. From 0.12.0 on, versions follow the rules in
+[docs/RELEASING.md](docs/RELEASING.md).
 
 ## [Unreleased]
 

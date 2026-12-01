@@ -1,19 +1,18 @@
 # topdown
 
-## Releasing a version
+## Changelog and releases
 
-Every tagged version gets a CHANGELOG.md entry. The release workflow puts
-that version's section at the top of the GitHub release notes, and it fails
-if the section is missing.
+The rules are in docs/RELEASING.md. In short:
 
-1. Commit the feature work.
-2. Version-bump commit, `topdown X.Y.Z: <what's new>`:
-   - CHANGELOG.md: move what's under `[Unreleased]` into a new
-     `## [X.Y.Z] - YYYY-MM-DD` section (Added / Changed / Fixed / Removed;
-     short, user-facing bullets), and add its link at the bottom
-   - the version in README.md (install links), packaging/nfpm.yaml,
-     pkgbuild/PKGBUILD, aur/topdown/PKGBUILD and aur/topdown/.SRCINFO, with
-     the AUR sha256sums set to SKIP
-3. `git tag -a vX.Y.Z -m "topdown X.Y.Z"` on that commit, then push main and the tag.
-4. Put the sha256 of the GitHub tag tarball in aur/topdown/PKGBUILD and
-   .SRCINFO, and commit that as `aur/topdown: the vX.Y.Z tarball's checksum`.
+- A commit that changes what users see adds a bullet under `## [Unreleased]`
+  in CHANGELOG.md, in the same commit (Added / Changed / Deprecated / Removed
+  / Fixed / Security; a `**Breaking:**` prefix when an existing setup stops
+  working as it did). Refactors, tests, CI and internal docs need none.
+- That section decides the version: Removed or Breaking bumps minor while 0.x
+  (major from 1.0), Added / Changed / Deprecated bump minor, and only Fixed /
+  Security bumps patch. An empty section means no release.
+- `scripts/release check` says whether a release is due, and flags commits
+  that touched the app with no changelog entry. Don't tag by hand:
+  `scripts/release cut "<what's new>"` does the whole release (changelog,
+  version files, tag, push, AUR checksum), and only when the user asks for
+  a release.
