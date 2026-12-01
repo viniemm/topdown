@@ -60,10 +60,10 @@ bindings are something we're willing to keep stable.
 - Only `scripts/release` makes tags. Every tag is a release, and every
   release has a changelog section. The release workflow fails without one.
 
-## Cutting a release
+## Publishing a release
 
 ```
-scripts/release cut "<what's new, a few words>"
+scripts/release publish "<what's new, a few words>"
 ```
 
 On a clean, pushed `main`, this:
@@ -81,5 +81,5 @@ On a clean, pushed `main`, this:
 
 The tag starts the release workflow, which builds and tests the packages
 and publishes them with that version's changelog section as the notes.
-`scripts/release cut --dry-run` shows the version and the notes without
+`scripts/release publish --dry-run` shows the version and the notes without
 changing anything.

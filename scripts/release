@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # topdown's versioning rules (docs/RELEASING.md), applied to CHANGELOG.md.
 #
-#   scripts/release check                  is a release due, and which version?
-#                                          exit 0: due, 1: not due
-#   scripts/release cut "<what's new>"     cut it: changelog, versions, tag,
-#                                          push, AUR checksum
-#   scripts/release cut --dry-run          what cut would release, changing nothing
+#   scripts/release check                    is a release due, and which version?
+#                                            exit 0: due, 1: not due
+#   scripts/release publish "<what's new>"   release it: changelog, versions, tag,
+#                                            push, AUR checksum
+#   scripts/release publish --dry-run        what publish would release, changing nothing
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -73,7 +73,7 @@ check() {
   unreleased | sed '/./,$!d'
 }
 
-cut() {
+publish() {
   local dry= summary=
   for a in "$@"; do
     case $a in
@@ -95,7 +95,7 @@ cut() {
     return 0
   fi
 
-  [[ -n $summary ]] || die 'say what'"'"'s new: scripts/release cut "<a few words>"'
+  [[ -n $summary ]] || die 'say what'"'"'s new: scripts/release publish "<a few words>"'
   [[ $(git branch --show-current) == main ]] || die "not on main"
   [[ -z $(git status --porcelain) ]] || die "the working tree isn't clean"
   git fetch -q origin main
@@ -139,6 +139,6 @@ cut() {
 
 case ${1:-check} in
   check) check ;;
-  cut) shift; cut "$@" ;;
+  publish) shift; publish "$@" ;;
   *) sed -n '2,8p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
 esac
