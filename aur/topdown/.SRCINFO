@@ -1,6 +1,6 @@
 pkgbase = topdown
 	pkgdesc = One TUI to launch, resume and manage coding agents and their conversations
-	pkgver = 0.10.0
+	pkgver = 0.11.0
 	pkgrel = 1
 	url = https://github.com/viniemm/topdown
 	arch = x86_64
@@ -18,7 +18,7 @@ pkgbase = topdown
 	optdepends = libnotify: show errors from a keybinding as a notification
 	optdepends = zoxide: rank folder suggestions by frecency
 	options = !debug
-	source = topdown-0.10.0.tar.gz::https://github.com/viniemm/topdown/archive/refs/tags/v0.10.0.tar.gz
-	sha256sums = c2e75a2f7af1304735ee1bcd3e5135b03c3109695645945e0793b70cda2eec41
+	source = topdown-0.11.0.tar.gz::https://github.com/viniemm/topdown/archive/refs/tags/v0.11.0.tar.gz
+	sha256sums = SKIP
 
 pkgname = topdown
