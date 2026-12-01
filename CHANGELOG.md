@@ -8,6 +8,8 @@ set the version. From 0.12.0 on, versions follow the rules in
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-01
+
 ### Added
 - The version in the footer's right corner, and **↑ X.Y.Z available**
   there when a newer release is out (also in `topdown --version`). The
@@ -174,7 +176,8 @@ set the version. From 0.12.0 on, versions follow the rules in
   sessions; Enter resumes a conversation in its project folder.
 - Arch package with a launcher entry and icon.
 
-[Unreleased]: https://github.com/viniemm/topdown/compare/v0.11.0...HEAD
+[Unreleased]: https://github.com/viniemm/topdown/compare/v0.12.0...HEAD
+[0.12.0]: https://github.com/viniemm/topdown/releases/tag/v0.12.0
 [0.11.0]: https://github.com/viniemm/topdown/releases/tag/v0.11.0
 [0.10.0]: https://github.com/viniemm/topdown/releases/tag/v0.10.0
 [0.9.4]: https://github.com/viniemm/topdown/releases/tag/v0.9.4
