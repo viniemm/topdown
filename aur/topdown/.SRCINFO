@@ -19,6 +19,6 @@ pkgbase = topdown
 	optdepends = zoxide: rank folder suggestions by frecency
 	options = !debug
 	source = topdown-0.12.0.tar.gz::https://github.com/viniemm/topdown/archive/refs/tags/v0.12.0.tar.gz
-	sha256sums = SKIP
+	sha256sums = e87f807e0a545c96125fdf5a77d36363066af9be05cfa2265156e23602f1c6bb
 
 pkgname = topdown
