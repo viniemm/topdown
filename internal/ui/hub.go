@@ -47,6 +47,7 @@ const (
 	rowEmpty
 	rowNew     // a new conversation on an agent's page, in dir
 	rowProject // a folder with conversations: dir, count, s is its latest
+	rowNewIn   // a new conversation in a project's folder (dir): Enter picks the agent
 )
 
 type row struct {
@@ -82,7 +83,7 @@ type addItem struct {
 }
 
 type modal struct {
-	kind     string // "message", "confirm", "input", "add", "folders", "sheet"
+	kind     string // "message", "confirm", "input", "add", "folders", "sheet", "agents"
 	lines    []string
 	onYes    func() error
 	title    string
@@ -95,7 +96,8 @@ type modal struct {
 	agentID string
 	options []agent.Option
 	values  []int
-	// folder picker: the choices for what's typed, and the launch to make
+	// folder picker: the choices for what's typed, and the launch to make;
+	// agent picker: one rowNew per agent, all in the same folder
 	choices []row
 	app     int
 	where   launch.Where
@@ -190,7 +192,7 @@ func sameRow(a, b row) bool {
 		return a.s.Agent == b.s.Agent && a.s.ID == b.s.ID
 	case rowApp:
 		return a.app == b.app
-	case rowNew, rowProject:
+	case rowNew, rowNewIn, rowProject:
 		return a.dir == b.dir
 	}
 	return true
@@ -246,7 +248,11 @@ func (h *Hub) reload(keepCursor bool) {
 		}
 		pg := catalog.Recent(agents, limit)
 		if dir, ok := strings.CutPrefix(h.scope, "project:"); ok {
-			pg = inProject(catalog.Recent(agents, projectScan).Sessions, dir, limit)
+			all := catalog.Recent(agents, projectScan).Sessions
+			pg = inProject(all, dir, limit)
+			if query == "" {
+				h.rows = append(h.rows, row{kind: rowNewIn, dir: dir, agents: projectAgents(all, dir)})
+			}
 		}
 		sessions := pg.Sessions
 		if query != "" {
@@ -261,7 +267,7 @@ func (h *Hub) reload(keepCursor bool) {
 		if h.more {
 			h.rows = append(h.rows, row{kind: rowMore})
 		}
-		if len(h.rows) == 0 || h.rows[len(h.rows)-1].kind == rowNew {
+		if k := len(h.rows); k == 0 || h.rows[k-1].kind == rowNew || h.rows[k-1].kind == rowNewIn {
 			text := "no conversations yet"
 			if query != "" {
 				text = "no conversations match"
@@ -391,6 +397,43 @@ func groupProjects(sessions []agent.Session) []row {
 		}
 	}
 	return out
+}
+
+// projectAgents are the agents that had conversations in dir, most recent first.
+func projectAgents(sessions []agent.Session, dir string) []string {
+	var out []string
+	for _, s := range sessions {
+		if s.Cwd == dir && !slices.Contains(out, s.Agent) {
+			out = append(out, s.Agent)
+		}
+	}
+	return out
+}
+
+// openAgents is the agent picker for a new conversation in a project's folder:
+// the agents already used there (latest first), then the default, then the rest.
+func (h *Hub) openAgents(r row, where launch.Where, extra []string) {
+	if !util.IsDir(r.dir) {
+		h.message(util.ShortPath(r.dir) + " isn't there any more.")
+		return
+	}
+	order := append(append([]string{}, r.agents...), config.Default())
+	for _, a := range h.apps {
+		order = append(order, a.Agent)
+	}
+	var choices []row
+	seen := map[int]bool{}
+	for _, id := range order {
+		if i := h.appIndex(id); id != "" && i >= 0 && !seen[i] {
+			seen[i] = true
+			choices = append(choices, row{kind: rowNew, app: i, dir: r.dir})
+		}
+	}
+	if len(choices) == 0 {
+		h.message("No agents in the list yet: ^A adds one.")
+		return
+	}
+	h.modal = &modal{kind: "agents", choices: choices, where: where, extra: extra, title: util.ShortPath(r.dir)}
 }
 
 // inProject is a page of the conversations held in dir.
@@ -695,6 +738,8 @@ func (h *Hub) activate(where launch.Where, extra []string) tea.Cmd {
 		h.openFolders(r.app, where, extra)
 	case rowProject:
 		h.openProject(r.dir)
+	case rowNewIn:
+		h.openAgents(r, where, extra)
 	case rowSession:
 		if pid, open := h.live[r.s.ID]; open {
 			// Already open: switch to it instead of running it twice.
@@ -989,6 +1034,23 @@ func (h *Hub) modalKey(msg tea.KeyPressMsg) tea.Cmd {
 			return h.startNew(r, where, m.extra)
 		default:
 			return h.modalEdit(msg)
+		}
+	case "agents":
+		switch key {
+		case "esc", "ctrl+c", "left":
+			closeModal()
+		case "up":
+			m.cursor = max(0, m.cursor-1)
+		case "down":
+			m.cursor = min(len(m.choices)-1, m.cursor+1)
+		case "enter", "right", "alt+enter":
+			where := m.where
+			if key == "alt+enter" {
+				where = launch.Window
+			}
+			r := m.choices[m.cursor]
+			closeModal()
+			return h.startNew(r, where, m.extra)
 		}
 	case "sheet":
 		o := m.options[m.cursor]

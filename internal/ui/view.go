@@ -84,6 +84,8 @@ func (h *Hub) footer() string {
 	switch {
 	case h.modal != nil && h.modal.kind == "folders":
 		return strings.Join([]string{k("type", "search"), k("↑/↓", "folder"), k("Tab", "go into"), k("⏎", "start"), k("Alt-⏎", "new window"), k("esc", "back")}, sep)
+	case h.modal != nil && h.modal.kind == "agents":
+		return strings.Join([]string{k("↑/↓", "agent"), k("⏎", "start"), k("Alt-⏎", "new window"), k("esc", "back")}, sep)
 	case h.modal != nil && h.modal.kind == "sheet":
 		return strings.Join([]string{k("↑/↓", "option"), k("←/→", "value"), k("⏎", "launch"), k("Alt-⏎", "new window"), k("esc", "back")}, sep)
 	case h.modal != nil:
@@ -206,6 +208,12 @@ func (h *Hub) renderRow(r row, aw, lw int) string {
 		return "   " + theme.Fg(theme.Accent, "+ Add app…")
 	case rowNew:
 		return "   " + theme.Fg(theme.Accent, "+ New conversation") + dim("  in "+util.ShortPath(r.dir)+" or another folder…")
+	case rowNewIn:
+		with := ""
+		if len(r.agents) > 0 {
+			with = "  with " + r.agents[0] + " or another agent…"
+		}
+		return "   " + theme.Fg(theme.Accent, "+ New conversation") + dim("  in "+util.ShortPath(r.dir)+with)
 	case rowMore:
 		return dim("   ↓ more conversations…")
 	case rowProject:
@@ -302,6 +310,9 @@ func (h *Hub) renderDetail(w int) []string {
 		}
 	case rowAdd:
 		return []string{dim("Installed agents topdown knows, or any command to run in a terminal.")}
+	case rowNewIn:
+		return []string{theme.Bold("New conversation in " + util.Project(r.dir)),
+			dim("⏎ picks the agent (the ones used here first) and starts it in " + util.ShortPath(r.dir) + "; Alt-⏎ in a new window.")}
 	case rowNew:
 		return []string{theme.Bold("New " + h.apps[r.app].Label + " conversation"),
 			dim("⏎ picks the folder: " + util.ShortPath(r.dir) + " is first, or search zoxide's folders, type a path, or a new name to make.")}
@@ -340,6 +351,21 @@ func (h *Hub) renderModal(w int) []string {
 		}
 		if len(m.choices) == 0 {
 			out = append(out, dim(" no folders match"))
+		}
+		return out
+	case "agents":
+		out := []string{theme.Bold("New conversation in " + m.title + " with…"), ""}
+		for i, r := range m.choices {
+			a := h.apps[r.app]
+			def := " "
+			if a.Agent == config.Default() {
+				def = theme.Fg(theme.Warning, "★")
+			}
+			if i == m.cursor {
+				out = append(out, theme.Selected(fit(" "+def+" ◆ "+a.Label+"  "+a.Agent, w)))
+				continue
+			}
+			out = append(out, truncate(" "+def+" "+theme.Agent(a.Agent, "◆")+" "+a.Label+"  "+dim(a.Agent), w))
 		}
 		return out
 	case "add":
