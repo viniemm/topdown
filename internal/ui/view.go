@@ -14,6 +14,7 @@ import (
 	"github.com/viniemm/topdown/internal/folders"
 	"github.com/viniemm/topdown/internal/omarchy"
 	"github.com/viniemm/topdown/internal/theme"
+	"github.com/viniemm/topdown/internal/update"
 	"github.com/viniemm/topdown/internal/util"
 )
 
@@ -47,7 +48,7 @@ func (h *Hub) render() string {
 				return entryStyle{icon: icon, annotation: dim(e.annotation)}
 			})
 		},
-		h.renderBody, h.footer())
+		h.renderBody, spread(h.footer(), " "+h.versionTag(), max(40, h.width)-4))
 }
 
 // liveDot is the open-conversation marker, breathing when animated.
@@ -105,6 +106,18 @@ func (h *Hub) footer() string {
 	}
 	parts = append(parts, k("^E", "rename"), k("^X", "delete"), k("esc", "close"))
 	return strings.Join(parts, sep)
+}
+
+// versionTag is the footer's right end: this version, or that a newer one is out.
+func (h *Hub) versionTag() string {
+	v := h.opts.Version
+	if v == "" {
+		return ""
+	}
+	if update.Newer(h.latest, v) {
+		return theme.Fg(theme.Warning, "↑ "+h.latest+" available") + dim(" · "+v)
+	}
+	return dim("topdown " + v)
 }
 
 func (h *Hub) renderBody(w, height int) []string {

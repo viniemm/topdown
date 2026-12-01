@@ -27,6 +27,7 @@ import (
 	"github.com/viniemm/topdown/internal/mux"
 	"github.com/viniemm/topdown/internal/omarchy"
 	"github.com/viniemm/topdown/internal/theme"
+	"github.com/viniemm/topdown/internal/update"
 	"github.com/viniemm/topdown/internal/util"
 )
 
@@ -117,6 +118,9 @@ type scopeAt struct {
 // refreshDoneMsg: a background usage refresh finished.
 type refreshDoneMsg struct{ id string }
 
+// latestMsg: the background update check found the latest release.
+type latestMsg struct{ version string }
+
 type Hub struct {
 	opts          Options
 	width, height int
@@ -139,7 +143,10 @@ type Hub struct {
 	// an agent's page: the folders its New rows can start in (zoxide first)
 	cands      []folders.Folder
 	candsAgent string
-	Result     Result
+	// latest is the newest release known (cached; refreshed daily in the background)
+	latest      string
+	checkLatest bool
+	Result      Result
 }
 
 func New(opts Options) *Hub {
@@ -157,11 +164,19 @@ func New(opts Options) *Hub {
 		}
 	}
 	theme.AssignAgents(ids)
+	if config.CheckUpdates() {
+		h.latest, h.checkLatest = update.Latest()
+	}
 	h.reload(false)
 	return h
 }
 
-func (h *Hub) Init() tea.Cmd { return h.schedule() }
+func (h *Hub) Init() tea.Cmd {
+	if !h.checkLatest || h.opts.Version == "dev" {
+		return h.schedule()
+	}
+	return tea.Batch(h.schedule(), func() tea.Msg { return latestMsg{update.Check()} })
+}
 
 // ---------- data ----------
 
@@ -516,6 +531,9 @@ func (h *Hub) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case refreshDoneMsg:
 		delete(h.refreshing, msg.id)
 		return h, h.touch()
+	case latestMsg:
+		h.latest = msg.version
+		return h, nil
 	case tea.KeyPressMsg:
 		scope, cursor := h.scope, h.cursor
 		var cmd tea.Cmd

@@ -26,6 +26,7 @@ import (
 	"github.com/viniemm/topdown/internal/omarchy"
 	"github.com/viniemm/topdown/internal/theme"
 	"github.com/viniemm/topdown/internal/ui"
+	"github.com/viniemm/topdown/internal/update"
 	"github.com/viniemm/topdown/internal/util"
 )
 
@@ -91,6 +92,9 @@ func run(args []string) error {
 		return nil
 	case "-v", "--version", "version":
 		fmt.Println("topdown", version)
+		if latest, _ := update.Latest(); config.CheckUpdates() && update.Newer(latest, version) {
+			fmt.Println(latest, "is available: https://github.com/viniemm/topdown/releases/latest")
+		}
 		return nil
 	case "-h", "--help", "help":
 		if omarchy.Present() {

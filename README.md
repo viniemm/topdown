@@ -69,6 +69,11 @@ Suggested Hyprland bindings (`~/.config/hypr/bindings.lua` on Omarchy):
   resume; Hermes defaults to `--tui`. `~/.config/topdown/settings.json` holds
   `{"workdir": "~/Work"}`: where new conversations start and new folders are
   made (default `~/Work` when it exists, else `~`).
+- **Updates:** the bottom-right corner shows the version, or **↑ X.Y.Z
+  available** when there's a newer release (`topdown --version` says so too).
+  topdown asks GitHub for the latest release at most once a day, in the
+  background; `{"checkUpdates": false}` in `settings.json` or
+  `TOPDOWN_NO_UPDATE_CHECK=1` turns that off.
 
 ## Install
 

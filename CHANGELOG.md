@@ -7,6 +7,13 @@ set the version.
 
 ## [Unreleased]
 
+### Added
+- The version in the footer's right corner, and **↑ X.Y.Z available**
+  there when a newer release is out (also in `topdown --version`). The
+  check asks GitHub at most once a day, in the background; turn it off
+  with `"checkUpdates": false` in settings.json or
+  `TOPDOWN_NO_UPDATE_CHECK=1`.
+
 ## [0.11.0] - 2026-12-01
 
 ### Added

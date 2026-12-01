@@ -1,7 +1,8 @@
 // Package config holds the user's app list, default agent and settings.
 //
 //	~/.config/topdown/apps.json   the list (migrated from Omarchy's agent-launcher.json)
-//	~/.config/topdown/settings.json  {"workdir": "~/Work"}: where new conversations start
+//	~/.config/topdown/settings.json  {"workdir": "~/Work"}: where new conversations start;
+//	                              {"checkUpdates": false}: don't ask GitHub for new releases
 //	default agent                 Omarchy's ~/.config/omarchy/defaults/agent on Omarchy, else ~/.config/topdown/default
 package config
 
@@ -183,6 +184,9 @@ type settings struct {
 	// Workdir is where new conversations start, and where new folders are
 	// made (default ~/Work, Omarchy's convention, when it exists).
 	Workdir string `json:"workdir,omitempty"`
+	// CheckUpdates: ask GitHub once a day whether there's a newer release
+	// (default true).
+	CheckUpdates *bool `json:"checkUpdates,omitempty"`
 }
 
 func settingsFile() string { return filepath.Join(util.ConfigDir(), "settings.json") }
@@ -193,6 +197,12 @@ func loadSettings() settings {
 		json.Unmarshal(b, &s)
 	}
 	return s
+}
+
+// CheckUpdates: topdown may ask GitHub whether there's a newer release.
+func CheckUpdates() bool {
+	c := loadSettings().CheckUpdates
+	return (c == nil || *c) && os.Getenv("TOPDOWN_NO_UPDATE_CHECK") == ""
 }
 
 // Workdir is the folder new conversations start in.
