@@ -8,6 +8,8 @@ set the version. From 0.12.0 on, versions follow the rules in
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-03
+
 ### Added
 - **↑ Upgrade to X.Y.Z available** at the bottom of Apps when a newer release
   is out. Enter there opens your default agent in a new window with how to
@@ -196,7 +198,8 @@ set the version. From 0.12.0 on, versions follow the rules in
   sessions; Enter resumes a conversation in its project folder.
 - Arch package with a launcher entry and icon.
 
-[Unreleased]: https://github.com/viniemm/topdown/compare/v0.12.0...HEAD
+[Unreleased]: https://github.com/viniemm/topdown/compare/v0.13.0...HEAD
+[0.13.0]: https://github.com/viniemm/topdown/releases/tag/v0.13.0
 [0.12.0]: https://github.com/viniemm/topdown/releases/tag/v0.12.0
 [0.11.0]: https://github.com/viniemm/topdown/releases/tag/v0.11.0
 [0.10.0]: https://github.com/viniemm/topdown/releases/tag/v0.10.0
