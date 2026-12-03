@@ -113,6 +113,6 @@ func piFiles(id, dir string) fileStore {
 }
 
 var (
-	Pi  = &Adapter{ID: "pi", Label: "Pi", Bin: "pi", Sessions: piRenamer{piStore{piFiles("pi", ".pi"), "--session"}}}
-	Omp = &Adapter{ID: "omp", Label: "Oh My Pi", Bin: "omp", Sessions: piStore{piFiles("omp", ".omp"), "--resume"}}
+	Pi  = &Adapter{ID: "pi", Label: "Pi", Bin: "pi", Prompt: positional, Sessions: piRenamer{piStore{piFiles("pi", ".pi"), "--session"}}}
+	Omp = &Adapter{ID: "omp", Label: "Oh My Pi", Bin: "omp", Prompt: positional, Sessions: piStore{piFiles("omp", ".omp"), "--resume"}}
 )

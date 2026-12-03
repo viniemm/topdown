@@ -63,4 +63,15 @@ type Adapter struct {
 	LaunchArgs []string
 	Options    []Option
 	Sessions   Store
+	// Prompt is the arguments that start an interactive session on a first
+	// message (nil: the agent can't be started with one).
+	Prompt func(text string) []string
+}
+
+// positional: the first message is the last argument (claude "…").
+func positional(text string) []string { return []string{text} }
+
+// flag: the first message follows a flag (opencode --prompt "…").
+func flag(name string) func(string) []string {
+	return func(text string) []string { return []string{name, text} }
 }

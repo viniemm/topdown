@@ -14,8 +14,6 @@ import (
 	"github.com/viniemm/topdown/internal/util"
 )
 
-const WindowClass = "org.omarchy.agent"
-
 func Present() bool { return util.Which("omarchy-agent") != "" }
 
 // ---- usage (read-only) ----
@@ -99,7 +97,9 @@ func shimDir() string { return filepath.Join(util.DataHome(), "topdown/shim") }
 // EnsureShim writes two stand-ins for PATH. omarchy-agent builds each agent's
 // command; the stand-ins make it run the picked agent rather than the default,
 // and hand the command back so extra and resume arguments are appended, the
-// session's directory pinned, and the result run in place or in a new terminal.
+// session's directory pinned, and the result run in place or in a new window of
+// the terminal topdown picked ($TOPDOWN_TERMINAL), in that terminal's own class
+// rather than omarchy-agent's --app-id.
 func EnsureShim() string {
 	dir := shimDir()
 	os.MkdirAll(dir, 0o755)
@@ -107,19 +107,20 @@ func EnsureShim() string {
 	tui := strings.ReplaceAll(`#!/bin/bash
 # Leave PATH as it was, so nothing inside the agent session sees these stand-ins.
 PATH=$(tr ':' '\n' <<<"$PATH" | grep -vxF "SHIM" | paste -sd:)
-app_id=--app-id=CLASS
-[[ $1 == --app-id=* ]] && app_id=$1 && shift
+[[ $1 == --app-id=* ]] && shift
 cmd=("$@")
-[[ -n ${TOPDOWN_ARGS:-} ]] && mapfile -t -O "${#cmd[@]}" cmd <<<"$TOPDOWN_ARGS"
+# TOPDOWN_ARGS is shell-quoted words (topdown wrote it), so one can span lines.
+[[ -n ${TOPDOWN_ARGS:-} ]] && eval "cmd+=($TOPDOWN_ARGS)"
 # omarchy-agent moves launches from $HOME to ~/Work; a resumed session must
 # start in its own project dir, so pin it on the command itself.
 [[ -n ${TOPDOWN_CWD:-} ]] && cmd=(env -C "$TOPDOWN_CWD" "${cmd[@]}")
 inline=${TOPDOWN_INLINE:-}
-unset TOPDOWN_AGENT TOPDOWN_ARGS TOPDOWN_CWD TOPDOWN_INLINE
+term=()
+[[ -n ${TOPDOWN_TERMINAL:-} ]] && mapfile -t term <<<"$TOPDOWN_TERMINAL"
+unset TOPDOWN_AGENT TOPDOWN_ARGS TOPDOWN_CWD TOPDOWN_INLINE TOPDOWN_TERMINAL
 [[ -n $inline ]] && exec "${cmd[@]}"
-exec omarchy-launch-tui "$app_id" "${cmd[@]}"
+exec "${term[@]}" "${cmd[@]}"
 `, "SHIM", dir)
-	tui = strings.ReplaceAll(tui, "CLASS", WindowClass)
 	os.WriteFile(filepath.Join(dir, "omarchy-launch-tui"), []byte(tui), 0o755)
 	return dir
 }

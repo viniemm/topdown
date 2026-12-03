@@ -25,6 +25,7 @@ func (h *Hub) View() tea.View {
 func (h *Hub) view(content string) tea.View {
 	v := tea.NewView(content)
 	v.AltScreen = true
+	v.ReportFocus = true // back from a launched window: refresh the ● markers
 	return v
 }
 
@@ -84,11 +85,11 @@ func (h *Hub) footer() string {
 	sep := dim(" · ")
 	switch {
 	case h.modal != nil && h.modal.kind == "folders":
-		return strings.Join([]string{k("type", "search"), k("↑/↓", "folder"), k("Tab", "go into"), k("⏎", "start"), k("Alt-⏎", "new window"), k("esc", "back")}, sep)
+		return strings.Join([]string{k("type", "search"), k("↑/↓", "folder"), k("Tab", "go into"), k("⏎", "start"), k("esc", "back")}, sep)
 	case h.modal != nil && h.modal.kind == "agents":
-		return strings.Join([]string{k("↑/↓", "agent"), k("⏎", "start"), k("Alt-⏎", "new window"), k("esc", "back")}, sep)
+		return strings.Join([]string{k("↑/↓", "agent"), k("⏎", "start"), k("esc", "back")}, sep)
 	case h.modal != nil && h.modal.kind == "sheet":
-		return strings.Join([]string{k("↑/↓", "option"), k("←/→", "value"), k("⏎", "launch"), k("Alt-⏎", "new window"), k("esc", "back")}, sep)
+		return strings.Join([]string{k("↑/↓", "option"), k("←/→", "value"), k("⏎", "launch"), k("esc", "back")}, sep)
 	case h.modal != nil:
 		return strings.Join([]string{k("⏎", "ok"), k("esc", "cancel")}, sep)
 	case h.focusScope:
@@ -98,7 +99,7 @@ func (h *Hub) footer() string {
 	if h.scope == "apps" {
 		other = "recent"
 	}
-	parts := []string{k("⏎/→", "open"), k("Alt-⏎", "window"), k("^O", "options"), k("Tab", other)}
+	parts := []string{k("⏎/→", "open"), k("^O", "options"), k("Tab", other)}
 	if h.scope == "apps" {
 		parts = append(parts, k("^D", "default"), k("^R", "usage"), k("^A", "add"))
 	} else if strings.HasPrefix(h.scope, "agent:") || strings.HasPrefix(h.scope, "project:") {
@@ -219,6 +220,8 @@ func (h *Hub) renderRow(r row, aw, lw int) string {
 		return " " + def + " " + dot + " " + pad(a.Label, lw) + "  " + meter + "  " + dim(kind)
 	case rowAdd:
 		return "   " + theme.Fg(theme.Accent, "+ Add app…")
+	case rowUpgrade:
+		return "   " + theme.Fg(theme.Warning, "↑ Upgrade to "+h.latest+" available.") + dim(" Press Enter here to let your default agent update.")
 	case rowNew:
 		return "   " + theme.Fg(theme.Accent, "+ New conversation") + dim("  in "+util.ShortPath(r.dir)+" or another folder…")
 	case rowNewIn:
@@ -323,9 +326,22 @@ func (h *Hub) renderDetail(w int) []string {
 		}
 	case rowAdd:
 		return []string{dim("Installed agents topdown knows, or any command to run in a terminal.")}
+	case rowUpgrade:
+		who := "your default agent"
+		if a := agent.Get(config.Default()); a != nil {
+			who = a.Label
+		}
+		lines := []string{theme.Bold("topdown " + h.opts.Version + " → " + h.latest),
+			dim("⏎ opens " + who + " in a new window with how to upgrade this install and what's new, and closes topdown so the install doesn't clash.")}
+		if h.notesFor == h.latest {
+			for _, r := range h.notes {
+				lines = append(lines, theme.Fg(theme.Accent, r.Version)+" "+dim(util.Oneline(strings.ReplaceAll(update.Short(r.Notes), "\n", "  "), w-len(r.Version)-1)))
+			}
+		}
+		return lines
 	case rowNewIn:
 		return []string{theme.Bold("New conversation in " + util.Project(r.dir)),
-			dim("⏎ picks the agent (the ones used here first) and starts it in " + util.ShortPath(r.dir) + "; Alt-⏎ in a new window.")}
+			dim("⏎ picks the agent (the ones used here first) and starts it in " + util.ShortPath(r.dir) + ".")}
 	case rowNew:
 		return []string{theme.Bold("New " + h.apps[r.app].Label + " conversation"),
 			dim("⏎ picks the folder: " + util.ShortPath(r.dir) + " is first, or search zoxide's folders, type a path, or a new name to make.")}

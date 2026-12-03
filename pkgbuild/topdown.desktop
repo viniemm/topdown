@@ -9,5 +9,5 @@ Icon=topdown
 Terminal=false
 Categories=Development;
 Keywords=agent;ai;claude;codex;copilot;pi;omp;hermes;antigravity;session;usage;
-StartupWMClass=org.omarchy.agent
+StartupWMClass=topdown
 StartupNotify=false

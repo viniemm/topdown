@@ -155,4 +155,4 @@ func (agyStore) List(limit int) []Session      { return agySessions(limit, "") }
 func (agyStore) Get(id string) (Session, bool) { return only(agySessions(1, id)) }
 func (agyStore) ResumeArgs(id string) []string { return []string{"--conversation", id} }
 
-var Agy = &Adapter{ID: "agy", Label: "Antigravity", Bin: "agy", Sessions: agyStore{}}
+var Agy = &Adapter{ID: "agy", Label: "Antigravity", Bin: "agy", Prompt: flag("--prompt-interactive"), Sessions: agyStore{}}

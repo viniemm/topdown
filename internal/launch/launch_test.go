@@ -50,7 +50,7 @@ func TestOmarchyGoesThroughShim(t *testing.T) {
 	if !slices.Equal(s.Argv, []string{"omarchy-agent"}) {
 		t.Fatalf("argv %v", s.Argv)
 	}
-	if s.Env["TOPDOWN_AGENT"] != "hermes" || s.Env["TOPDOWN_ARGS"] != "--tui" || s.Env["TOPDOWN_INLINE"] != "1" {
+	if s.Env["TOPDOWN_AGENT"] != "hermes" || s.Env["TOPDOWN_ARGS"] != "'--tui'" || s.Env["TOPDOWN_INLINE"] != "1" {
 		t.Fatalf("env %v", s.Env)
 	}
 	if !strings.HasSuffix(strings.Split(s.Env["PATH"], ":")[0], "topdown/shim") {
@@ -63,7 +63,7 @@ func TestAppArgsReplaceDefaults(t *testing.T) {
 	stubs(t, home, true)
 	args, _ := json.Marshal("--cli 'two words'")
 	s := launch.App(config.App{ID: "h", Label: "H", Agent: "hermes", Args: args}, launch.Here, nil, "")
-	if s.Env["TOPDOWN_ARGS"] != "--cli\ntwo words" {
+	if s.Env["TOPDOWN_ARGS"] != `'--cli' 'two words'` {
 		t.Fatalf("args %q", s.Env["TOPDOWN_ARGS"])
 	}
 }
@@ -87,8 +87,8 @@ func onPath(t *testing.T, bins ...string) {
 
 func TestTerminalPrefersXdgTerminalExec(t *testing.T) {
 	onPath(t, "xdg-terminal-exec", "foot")
-	got, ok := launch.Terminal("topdown", []string{"topdown", "pick"})
-	want := []string{"xdg-terminal-exec", "--app-id=org.omarchy.agent", "--title=topdown", "-e", "topdown", "pick"}
+	got, ok := launch.Terminal(launch.HubClass, "topdown", []string{"topdown", "pick"})
+	want := []string{"xdg-terminal-exec", "--app-id=topdown", "--title=topdown", "-e", "topdown", "pick"}
 	if !ok || !slices.Equal(got, want) {
 		t.Fatalf("got %q", got)
 	}
@@ -97,7 +97,7 @@ func TestTerminalPrefersXdgTerminalExec(t *testing.T) {
 func TestTerminalUsesTERMINAL(t *testing.T) {
 	onPath(t, "myterm", "foot")
 	t.Setenv("TERMINAL", "myterm")
-	got, ok := launch.Terminal("topdown", []string{"x"})
+	got, ok := launch.Terminal(launch.HubClass, "topdown", []string{"x"})
 	if !ok || !slices.Equal(got, []string{"myterm", "-e", "x"}) {
 		t.Fatalf("got %q", got)
 	}
@@ -105,21 +105,41 @@ func TestTerminalUsesTERMINAL(t *testing.T) {
 
 func TestTerminalFallbacks(t *testing.T) {
 	for bin, want := range map[string][]string{
-		"foot":           {"foot", "--app-id=org.omarchy.agent", "--title=topdown", "x"},
-		"wezterm":        {"wezterm", "start", "--class=org.omarchy.agent", "--", "x"},
-		"gnome-terminal": {"gnome-terminal", "--class=org.omarchy.agent", "--title=topdown", "--", "x"},
+		"foot":           {"foot", "--app-id=topdown", "--title=topdown", "x"},
+		"wezterm":        {"wezterm", "start", "--class=topdown", "--", "x"},
+		"gnome-terminal": {"gnome-terminal", "--class=topdown", "--title=topdown", "--", "x"},
 		"konsole":        {"konsole", "-e", "x"},
 	} {
 		onPath(t, bin)
-		if got, ok := launch.Terminal("topdown", []string{"x"}); !ok || !slices.Equal(got, want) {
+		if got, ok := launch.Terminal(launch.HubClass, "topdown", []string{"x"}); !ok || !slices.Equal(got, want) {
 			t.Errorf("%s: got %q", bin, got)
 		}
 	}
 }
 
+// Agent windows keep the terminal's own class, so a bar can tell agents
+// apart by title; under uwsm the window gets its own scope.
+func TestAgentWindowKeepsTerminalClass(t *testing.T) {
+	onPath(t, "xdg-terminal-exec", "uwsm-app")
+	got, ok := launch.Terminal("", "", []string{"claude"})
+	if want := []string{"uwsm-app", "--", "xdg-terminal-exec", "-e", "claude"}; !ok || !slices.Equal(got, want) {
+		t.Fatalf("got %q", got)
+	}
+}
+
+func TestOmarchyWindowHandsShimTheTerminal(t *testing.T) {
+	home := testhome.New(t)
+	stubs(t, home, true)
+	os.WriteFile(filepath.Join(home, "stubs", "xdg-terminal-exec"), []byte("#!/bin/sh\n"), 0o755)
+	s := launch.App(config.App{ID: "claude", Label: "Claude", Agent: "claude"}, launch.Window, nil, "")
+	if s.Err != nil || s.Env["TOPDOWN_TERMINAL"] != "xdg-terminal-exec\n-e" || s.Env["TOPDOWN_INLINE"] != "" {
+		t.Fatalf("got %+v", s)
+	}
+}
+
 func TestTerminalNoneFound(t *testing.T) {
 	onPath(t)
-	if got, ok := launch.Terminal("", []string{"x"}); ok || !slices.Equal(got, []string{"x"}) {
+	if got, ok := launch.Terminal("", "", []string{"x"}); ok || !slices.Equal(got, []string{"x"}) {
 		t.Fatalf("got %q %v", got, ok)
 	}
 }

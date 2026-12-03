@@ -46,12 +46,19 @@ func agentSpec(agentID string, args []string, cwd string, where Where) Spec {
 		shim := omarchy.EnsureShim()
 		env := map[string]string{
 			"TOPDOWN_AGENT": agentID,
-			"TOPDOWN_ARGS":  strings.Join(args, "\n"),
+			"TOPDOWN_ARGS":  shellJoin(args),
 			"TOPDOWN_CWD":   cwd,
 			"PATH":          shim + ":" + os.Getenv("PATH"),
 		}
 		if where == Here {
 			env["TOPDOWN_INLINE"] = "1"
+		} else {
+			// The shim opens the window itself, in the terminal topdown picks.
+			term, ok := Terminal("", "", nil)
+			if !ok {
+				return Spec{Err: ErrNoTerminal}
+			}
+			env["TOPDOWN_TERMINAL"] = strings.Join(term, "\n")
 		}
 		return Spec{Argv: []string{"omarchy-agent"}, Env: env}
 	}
@@ -65,6 +72,16 @@ func agentSpec(agentID string, args []string, cwd string, where Where) Spec {
 		return window(argv, cwd)
 	}
 	return Spec{Argv: argv, Cwd: cwd}
+}
+
+// shellJoin quotes each argument for bash, so one can hold spaces or newlines
+// (a first message); the shim evals it back into words.
+func shellJoin(args []string) string {
+	q := make([]string, len(args))
+	for i, a := range args {
+		q[i] = "'" + strings.ReplaceAll(a, "'", `'\''`) + "'"
+	}
+	return strings.Join(q, " ")
 }
 
 // terminals are tried in order when xdg-terminal-exec is missing: the command
@@ -87,12 +104,30 @@ var terminals = []struct {
 	{[]string{"xterm"}, "", "", []string{"-e"}},
 }
 
-// Terminal wraps argv to run in a new terminal window with the agent window
-// class: xdg-terminal-exec when there is one, else $TERMINAL, else the first
-// known terminal installed. ok is false when there is no terminal to use.
-func Terminal(title string, argv []string) (out []string, ok bool) {
+// HubClass is the window class of topdown's own window, which its desktop
+// entry claims (StartupWMClass) so the window gets topdown's icon.
+const HubClass = "topdown"
+
+// Terminal wraps argv to run in a new terminal window: xdg-terminal-exec when
+// there is one, else $TERMINAL, else the first known terminal installed, under
+// uwsm-app when there is one (its own systemd scope). ok is false when there is
+// no terminal to use. An empty class keeps the terminal's own: agent windows
+// keep it, so a bar that tells agents apart by window title (Claude Code's ✳)
+// still can, rather than every agent wearing the one icon its class claims.
+func Terminal(class, title string, argv []string) (out []string, ok bool) {
+	out, ok = terminal(class, title, argv)
+	if ok && util.Which("uwsm-app") != "" {
+		out = append([]string{"uwsm-app", "--"}, out...)
+	}
+	return out, ok
+}
+
+func terminal(class, title string, argv []string) (out []string, ok bool) {
 	if util.Which("xdg-terminal-exec") != "" {
-		out = []string{"xdg-terminal-exec", "--app-id=" + omarchy.WindowClass}
+		out = []string{"xdg-terminal-exec"}
+		if class != "" {
+			out = append(out, "--app-id="+class)
+		}
 		if title != "" {
 			out = append(out, "--title="+title)
 		}
@@ -106,8 +141,8 @@ func Terminal(title string, argv []string) (out []string, ok bool) {
 			continue
 		}
 		out = slices.Clone(t.cmd)
-		if t.class != "" {
-			out = append(out, t.class+omarchy.WindowClass)
+		if t.class != "" && class != "" {
+			out = append(out, t.class+class)
 		}
 		if t.title != "" && title != "" {
 			out = append(out, t.title+title)
@@ -119,7 +154,7 @@ func Terminal(title string, argv []string) (out []string, ok bool) {
 
 // window is a spec that runs argv in a new terminal window.
 func window(argv []string, cwd string) Spec {
-	out, ok := Terminal("", argv)
+	out, ok := Terminal("", "", argv)
 	if !ok {
 		return Spec{Err: ErrNoTerminal}
 	}
@@ -139,11 +174,8 @@ func App(app config.App, where Where, extra []string, cwd string) Spec {
 
 // Command runs a plain command (no agent wrapper) here or in a new window.
 func Command(argv []string, where Where) Spec {
-	switch {
-	case where == Here:
+	if where == Here {
 		return Spec{Argv: argv}
-	case omarchy.Present():
-		return Spec{Argv: append([]string{"omarchy-launch-tui", "--app-id=" + omarchy.WindowClass}, argv...)}
 	}
 	return window(argv, "")
 }

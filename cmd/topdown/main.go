@@ -109,11 +109,14 @@ func run(args []string) error {
 
 func pick(chooseDefault bool) error {
 	theme.Init(theme.Detect())
-	hub := ui.New(ui.Options{ChooseDefault: chooseDefault, Version: version})
-	if _, err := tea.NewProgram(hub).Run(); err != nil {
-		return err
-	}
-	r := hub.Result
+	hub := ui.New(ui.Options{ChooseDefault: chooseDefault, Version: version, Act: act})
+	_, err := tea.NewProgram(hub).Run()
+	return err
+}
+
+// act carries out what the hub picked, each launch in a new window of its own
+// (detached: it outlives the hub), so the hub stays open as a launcher.
+func act(r ui.Result) error {
 	switch r.Action {
 	case "focus":
 		if r.Pane != nil {
@@ -122,35 +125,23 @@ func pick(chooseDefault bool) error {
 		hypr.Focus(r.Address)
 	case "attach":
 		r.Pane.Select()
-		return act(launch.Command(r.Pane.AttachArgv(), r.Where), r.Where, "herdr")
+		return launch.ExecWindow(launch.Command(r.Pane.AttachArgv(), launch.Window))
 	case "launch":
-		return act(launch.App(r.App, r.Where, r.Extra, r.Cwd), r.Where, r.App.Label)
+		return launch.ExecWindow(launch.App(r.App, launch.Window, r.Extra, r.Cwd))
 	case "resume":
-		return act(launch.Resume(r.Session, r.Where, r.Extra), r.Where, r.Session.Agent+" — "+util.Oneline(r.Session.Title, 60))
+		return launch.ExecWindow(launch.Resume(r.Session, launch.Window, r.Extra))
 	}
 	return nil
 }
 
-func act(s launch.Spec, where launch.Where, title string) error {
-	if where == launch.Window {
-		return launch.ExecWindow(s)
-	}
-	return launch.ExecHere(s, title)
-}
-
-// openWindow runs the hub in a new terminal window with the agent window class
-// (see launch.Terminal for which terminal).
 func openWindow(args []string) error {
 	self, err := os.Executable()
 	if err != nil {
 		return err
 	}
-	argv, ok := launch.Terminal("topdown", append([]string{self, "pick"}, args...))
+	argv, ok := launch.Terminal(launch.HubClass, "topdown", append([]string{self, "pick"}, args...))
 	if !ok {
 		return launch.ErrNoTerminal
-	}
-	if util.Which("uwsm-app") != "" {
-		argv = append([]string{"uwsm-app", "--"}, argv...)
 	}
 	c := exec.Command("setsid", append([]string{"-f"}, argv...)...)
 	return c.Run()

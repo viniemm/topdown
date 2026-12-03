@@ -9,14 +9,14 @@ sidebar of scopes, a searchable list, a detail panel and a key bar.
 
 ![topdown on Omarchy: recent conversations, the app list with plan usage, and the folder picker for a new conversation](docs/screenshot.png)
 
-Pick something and the hub's own terminal becomes that agent; no second window.
+topdown is a launcher: pick something and it opens in a new terminal window of its own, in the conversation's folder, while the hub stays open for the next one.
 
 ## Keys
 
 | Key | Action |
 |---|---|
-| Enter / Alt-Enter | Launch or resume here / in a new window (an open conversation: switch to its window, or to its [herdr](https://herdr.dev) pane, attaching herdr if no client is) |
-| Enter on an agent | Its page: **+ New conversation** on top, its conversations below (typing searches them). Enter on New picks the folder: your workdir is first, so Enter again starts there; or type to search [zoxide](https://github.com/ajeetdsouza/zoxide)'s folders and the agent's projects, a path (`~/`, `/`, `./`; Tab goes into a folder), or a name that isn't a folder yet (**+ new folder** makes it). Alt-Enter on an agent still launches straight away |
+| Enter | Launch or resume in a new window (an open conversation: switch to its window, or to its [herdr](https://herdr.dev) pane, attaching herdr if no client is) |
+| Enter on an agent | Its page: **+ New conversation** on top, its conversations below (typing searches them). Enter on New picks the folder: your workdir is first, so Enter again starts there; or type to search [zoxide](https://github.com/ajeetdsouza/zoxide)'s folders and the agent's projects, a path (`~/`, `/`, `./`; Tab goes into a folder), or a name that isn't a folder yet (**+ new folder** makes it). Ctrl-O then Enter launches an agent straight away |
 | Ctrl-O | Launch options (Claude: model, effort, permission mode, fork on resume, Chrome) |
 | Tab | Apps ↔ recent conversations |
 | → / ← | → is Enter (open); ← goes back (it also leaves a search there) |
@@ -50,10 +50,12 @@ Suggested Hyprland bindings (`~/.config/hypr/bindings.lua` on Omarchy):
   options, and where its conversations live, how to resume, rename and delete
   them, and which are open right now. Claude Code, Pi, omp, Hermes and
   Antigravity have conversation support; the rest of Omarchy's agents launch.
-- **Running in place.** When the hub closes, topdown `exec`s the agent, so the
-  terminal becomes it and nothing stays running behind it.
+- **A launcher.** Each launch is a detached terminal window (`setsid`, under
+  `uwsm-app` when there is one) that outlives the hub. Agent windows keep the
+  terminal's own window class, so a bar that tells agents apart by title still
+  shows Claude's icon; the hub's own window is class `topdown`.
 - **Omarchy is optional.** When `omarchy-agent` exists, agents launch through
-  it (auto-permission flags, account pinning, the agent window class), via a PATH shim that adds resume and extra arguments. Plan usage is
+  it (auto-permission flags, account pinning), via a PATH shim that adds resume and extra arguments. Plan usage is
   read (never written) from `~/.local/state/omarchy/agents/usage/`. Without
   Omarchy, agents run directly.
 - **Conversations** are read from each agent's store: Claude
@@ -73,7 +75,14 @@ Suggested Hyprland bindings (`~/.config/hypr/bindings.lua` on Omarchy):
   available** when there's a newer release (`topdown --version` says so too).
   topdown asks GitHub for the latest release at most once a day, in the
   background; `{"checkUpdates": false}` in `settings.json` or
-  `TOPDOWN_NO_UPDATE_CHECK=1` turns that off.
+  `TOPDOWN_NO_UPDATE_CHECK=1` turns that off. Apps then ends with
+  **↑ Upgrade to X.Y.Z available**: Enter there opens your default agent in a
+  new window on a first message that says how this copy was installed
+  (pacman, apt, dnf or `bin/install`), the commands that upgrade it, and the
+  new versions' changelogs, and closes topdown so the install doesn't clash
+  with it. The default agent has to take a first message (Claude Code, Codex,
+  Pi, omp, Grok, OpenCode, Copilot or Antigravity); with any other, it says
+  so and links to the latest release.
 
 ## Install
 
@@ -141,7 +150,7 @@ uses it when it's there:
 | `gio` (glib2) | deleting files on other filesystems to their Trash |
 | `notify-send` | errors from a keybinding shown as a notification |
 
-New windows (`topdown open`, Alt-Enter) open in `xdg-terminal-exec` when it's
+New windows (`topdown open` and every launch) open in `xdg-terminal-exec` when it's
 installed, else `$TERMINAL`, else the first of foot, kitty, alacritty,
 ghostty, wezterm, ptyxis, gnome-terminal, konsole, xfce4-terminal or xterm.
 Bind `topdown open` (the hub) and `topdown default` (straight to your default

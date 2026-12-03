@@ -11,11 +11,17 @@ var launchOnly = [][2]string{
 	{"commandcode", "Command Code"}, {"openclaw", "OpenClaw"},
 }
 
+// prompts are how the launch-only agents take a first message, from their --help.
+var prompts = map[string]func(string) []string{
+	"codex": positional, "grok": positional,
+	"opencode": flag("--prompt"), "copilot": flag("--interactive"),
+}
+
 // All is every agent topdown knows, full adapters first.
 var All = func() []*Adapter {
 	all := []*Adapter{Claude, Omp, Pi, Hermes, Agy}
 	for _, a := range launchOnly {
-		all = append(all, &Adapter{ID: a[0], Label: a[1], Bin: a[0]})
+		all = append(all, &Adapter{ID: a[0], Label: a[1], Bin: a[0], Prompt: prompts[a[0]]})
 	}
 	return all
 }()

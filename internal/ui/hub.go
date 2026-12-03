@@ -9,6 +9,7 @@ package ui
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -23,7 +24,6 @@ import (
 	"github.com/viniemm/topdown/internal/folders"
 	"github.com/viniemm/topdown/internal/fuzzy"
 	"github.com/viniemm/topdown/internal/hypr"
-	"github.com/viniemm/topdown/internal/launch"
 	"github.com/viniemm/topdown/internal/mux"
 	"github.com/viniemm/topdown/internal/omarchy"
 	"github.com/viniemm/topdown/internal/theme"
@@ -49,6 +49,7 @@ const (
 	rowNew     // a new conversation on an agent's page, in dir
 	rowProject // a folder with conversations: dir, count, s is its latest
 	rowNewIn   // a new conversation in a project's folder (dir): Enter picks the agent
+	rowUpgrade // a newer release is out: Enter has the default agent install it
 )
 
 type row struct {
@@ -66,14 +67,15 @@ type row struct {
 	agents []string
 }
 
-// Result is what the hub decided; the caller acts on it after the UI is gone.
+// Result is what the hub picked, for Options.Act to carry out while the hub
+// stays open.
 type Result struct {
 	Action  string // "quit", "launch", "resume", "focus", "attach"
 	App     config.App
 	Session agent.Session
-	Where   launch.Where
 	Extra   []string
 	Cwd     string    // launch: the folder to start in
+	Quit    bool      // close the hub once it's carried out
 	Address string    // focus: the window
 	Pane    *mux.Pane // focus/attach: the herdr pane to select first
 }
@@ -101,13 +103,14 @@ type modal struct {
 	// agent picker: one rowNew per agent, all in the same folder
 	choices []row
 	app     int
-	where   launch.Where
 	extra   []string
 }
 
 type Options struct {
 	ChooseDefault bool
 	Version       string
+	// Act launches or switches to what was picked, in a window of its own.
+	Act func(Result) error
 }
 
 type scopeAt struct {
@@ -120,6 +123,18 @@ type refreshDoneMsg struct{ id string }
 
 // latestMsg: the background update check found the latest release.
 type latestMsg struct{ version string }
+
+// launchedMsg comes a little after a launch, once the agent is likely up, to
+// mark its conversation open.
+type launchedMsg struct{}
+
+// notesMsg: the release notes of the versions between this one and latest.
+type notesMsg struct {
+	latest string
+	rels   []update.Release
+}
+
+const launchSettle = 2 * time.Second
 
 type Hub struct {
 	opts          Options
@@ -146,7 +161,10 @@ type Hub struct {
 	// latest is the newest release known (cached; refreshed daily in the background)
 	latest      string
 	checkLatest bool
-	Result      Result
+	// notes are the release notes up to notesFor, fetched once a newer release is known
+	notes    []update.Release
+	notesFor string
+	Result   Result
 }
 
 func New(opts Options) *Hub {
@@ -171,11 +189,28 @@ func New(opts Options) *Hub {
 	return h
 }
 
+// upgradable: a newer release than this build is out.
+func (h *Hub) upgradable() bool {
+	return !h.opts.ChooseDefault && update.Newer(h.latest, h.opts.Version)
+}
+
+// fetchNotes gets the release notes the upgrade prompt summarises, in the background.
+func (h *Hub) fetchNotes() tea.Cmd {
+	if !h.upgradable() || h.notesFor == h.latest {
+		return nil
+	}
+	current, latest := h.opts.Version, h.latest
+	return func() tea.Msg {
+		rels, _ := update.Releases(current, latest)
+		return notesMsg{latest, rels}
+	}
+}
+
 func (h *Hub) Init() tea.Cmd {
 	if !h.checkLatest || h.opts.Version == "dev" {
-		return h.schedule()
+		return tea.Batch(h.schedule(), h.fetchNotes())
 	}
-	return tea.Batch(h.schedule(), func() tea.Msg { return latestMsg{update.Check()} })
+	return tea.Batch(h.schedule(), h.fetchNotes(), func() tea.Msg { return latestMsg{update.Check()} })
 }
 
 // ---------- data ----------
@@ -235,6 +270,9 @@ func (h *Hub) reload(keepCursor bool) {
 		}
 		if query == "" {
 			h.rows = append(h.rows, row{kind: rowAdd})
+			if h.upgradable() {
+				h.rows = append(h.rows, row{kind: rowUpgrade})
+			}
 		}
 	} else if h.scope == "projects" {
 		projects := groupProjects(catalog.Recent(config.SessionAgents(h.apps), projectScan).Sessions)
@@ -356,8 +394,8 @@ func (h *Hub) knownFolder(p string) folders.Folder {
 }
 
 // openFolders is the folder picker for a new conversation of app i.
-func (h *Hub) openFolders(i int, where launch.Where, extra []string) {
-	m := &modal{kind: "folders", app: i, where: where, extra: extra,
+func (h *Hub) openFolders(i int, extra []string) {
+	m := &modal{kind: "folders", app: i, extra: extra,
 		input: newInput("", "")}
 	m.input.Placeholder = "search folders (zoxide), a path, or a new name"
 	m.choices = h.folderChoices(i, "")
@@ -365,7 +403,7 @@ func (h *Hub) openFolders(i int, where launch.Where, extra []string) {
 }
 
 // startNew starts a new conversation in a folder row, making the folder first if needed.
-func (h *Hub) startNew(r row, where launch.Where, extra []string) tea.Cmd {
+func (h *Hub) startNew(r row, extra []string) tea.Cmd {
 	if r.create {
 		if err := os.MkdirAll(r.dir, 0o755); err != nil {
 			h.message(theme.Fg(theme.Error, err.Error()))
@@ -373,7 +411,7 @@ func (h *Hub) startNew(r row, where launch.Where, extra []string) tea.Cmd {
 		}
 	}
 	folders.Added(r.dir)
-	return h.done(Result{Action: "launch", App: h.apps[r.app], Where: where, Extra: extra, Cwd: r.dir})
+	return h.done(Result{Action: "launch", App: h.apps[r.app], Extra: extra, Cwd: r.dir})
 }
 
 // validName: what's typed could be a folder to make (not a search with
@@ -427,7 +465,7 @@ func projectAgents(sessions []agent.Session, dir string) []string {
 
 // openAgents is the agent picker for a new conversation in a project's folder:
 // the agents already used there (latest first), then the default, then the rest.
-func (h *Hub) openAgents(r row, where launch.Where, extra []string) {
+func (h *Hub) openAgents(r row, extra []string) {
 	if !util.IsDir(r.dir) {
 		h.message(util.ShortPath(r.dir) + " isn't there any more.")
 		return
@@ -448,7 +486,7 @@ func (h *Hub) openAgents(r row, where launch.Where, extra []string) {
 		h.message("No agents in the list yet: ^A adds one.")
 		return
 	}
-	h.modal = &modal{kind: "agents", choices: choices, where: where, extra: extra, title: util.ShortPath(r.dir)}
+	h.modal = &modal{kind: "agents", choices: choices, extra: extra, title: util.ShortPath(r.dir)}
 }
 
 // inProject is a page of the conversations held in dir.
@@ -533,6 +571,19 @@ func (h *Hub) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return h, h.touch()
 	case latestMsg:
 		h.latest = msg.version
+		if h.modal == nil {
+			h.reload(true) // the upgrade row comes or goes
+		}
+		return h, h.fetchNotes()
+	case notesMsg:
+		if len(msg.rels) > 0 {
+			h.notes, h.notesFor = msg.rels, msg.latest
+		}
+		return h, nil
+	case launchedMsg, tea.FocusMsg:
+		if h.modal == nil {
+			h.reload(true)
+		}
 		return h, nil
 	case tea.KeyPressMsg:
 		scope, cursor := h.scope, h.cursor
@@ -577,9 +628,25 @@ func (h *Hub) refilter() {
 	m.choices, m.cursor = h.folderChoices(m.app, strings.TrimSpace(m.input.Value())), 0
 }
 
+// done carries out what was picked. Quitting closes the hub; a launch or a
+// switch happens in another window while the hub stays open as a launcher,
+// unless it was only open to choose the default agent.
 func (h *Hub) done(r Result) tea.Cmd {
 	h.Result = r
-	return tea.Quit
+	if r.Action == "quit" || h.opts.Act == nil {
+		return tea.Quit
+	}
+	if err := h.opts.Act(r); err != nil {
+		h.message(theme.Fg(theme.Error, err.Error()))
+		return nil
+	}
+	if h.opts.ChooseDefault || r.Quit {
+		return tea.Quit
+	}
+	if r.Action == "focus" {
+		return nil
+	}
+	return tea.Tick(launchSettle, func(time.Time) tea.Msg { return launchedMsg{} })
 }
 
 func (h *Hub) scopeKey(key string) tea.Cmd {
@@ -653,7 +720,7 @@ func (h *Hub) bodyKey(msg tea.KeyPressMsg) tea.Cmd {
 		if h.search.Position() < len([]rune(query)) {
 			break
 		}
-		return h.activate(launch.Here, nil)
+		return h.activate(nil)
 	case "left":
 		if h.goBack() { // out of an agent's view, search and all
 			return nil
@@ -676,9 +743,7 @@ func (h *Hub) bodyKey(msg tea.KeyPressMsg) tea.Cmd {
 	case "ctrl+c":
 		return h.done(Result{Action: "quit"})
 	case "enter":
-		return h.activate(launch.Here, nil)
-	case "alt+enter":
-		return h.activate(launch.Window, nil)
+		return h.activate(nil)
 	case "ctrl+o":
 		h.openSheet()
 		return nil
@@ -729,7 +794,7 @@ func (h *Hub) move(delta int) {
 
 // ---------- actions ----------
 
-func (h *Hub) activate(where launch.Where, extra []string) tea.Cmd {
+func (h *Hub) activate(extra []string) tea.Cmd {
 	r, ok := h.current()
 	if !ok {
 		return nil
@@ -737,6 +802,8 @@ func (h *Hub) activate(where launch.Where, extra []string) tea.Cmd {
 	switch r.kind {
 	case rowAdd:
 		h.openAdd()
+	case rowUpgrade:
+		return h.upgrade()
 	case rowMore:
 		h.move(1)
 	case rowApp:
@@ -745,19 +812,19 @@ func (h *Hub) activate(where launch.Where, extra []string) tea.Cmd {
 			if !h.makeDefault() {
 				return nil
 			}
-		} else if app.Agent != "" && where == launch.Here && extra == nil {
+		} else if app.Agent != "" && extra == nil {
 			// An agent: its page, to pick a folder or a conversation.
-			// (Alt-Enter and the launch sheet still start it right away.)
+			// (The launch sheet still starts it right away.)
 			h.openPage(r.app)
 			return nil
 		}
-		return h.done(Result{Action: "launch", App: app, Where: where, Extra: extra})
+		return h.done(Result{Action: "launch", App: app, Extra: extra})
 	case rowNew:
-		h.openFolders(r.app, where, extra)
+		h.openFolders(r.app, extra)
 	case rowProject:
 		h.openProject(r.dir)
 	case rowNewIn:
-		h.openAgents(r, where, extra)
+		h.openAgents(r, extra)
 	case rowSession:
 		if pid, open := h.live[r.s.ID]; open {
 			// Already open: switch to it instead of running it twice.
@@ -769,7 +836,7 @@ func (h *Hub) activate(where launch.Where, extra []string) tea.Cmd {
 						return h.done(Result{Action: "focus", Address: addr, Pane: &p})
 					}
 				}
-				return h.done(Result{Action: "attach", Pane: &p, Where: where})
+				return h.done(Result{Action: "attach", Pane: &p})
 			}
 			if addr := hypr.WindowForPID(pid); addr != "" {
 				return h.done(Result{Action: "focus", Address: addr})
@@ -777,9 +844,37 @@ func (h *Hub) activate(where launch.Where, extra []string) tea.Cmd {
 			h.message("That conversation is open in a terminal topdown can't switch to.")
 			return nil
 		}
-		return h.done(Result{Action: "resume", Session: r.s, Where: where, Extra: extra})
+		return h.done(Result{Action: "resume", Session: r.s, Extra: extra})
 	}
 	return nil
+}
+
+// upgrade starts the default agent in a new window on a first message that
+// says how to install the latest release here and what's new in it, then
+// closes the hub so the install doesn't replace topdown under it.
+func (h *Hub) upgrade() tea.Cmd {
+	id := config.Default()
+	ad := agent.Get(id)
+	if ad == nil || ad.Prompt == nil { // none, or one that can't start on a first message
+		h.message("Agent unavailable.", "Upgrade from "+update.LatestPage)
+		return nil
+	}
+	app, ok := config.AppFor(h.apps, id)
+	if !ok {
+		app = config.App{ID: id, Label: ad.Label, Agent: id}
+	}
+	var rels []update.Release
+	if h.notesFor == h.latest {
+		rels = h.notes
+	}
+	prompt := update.Prompt(h.opts.Version, h.latest, update.Detect(), rels)
+	// Somewhere of its own, so a downloaded package doesn't land in a project.
+	dir := filepath.Join(util.CacheDir(), "upgrade")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		h.message(theme.Fg(theme.Error, err.Error()))
+		return nil
+	}
+	return h.done(Result{Action: "launch", App: app, Extra: ad.Prompt(prompt), Cwd: dir, Quit: true})
 }
 
 func (h *Hub) message(lines ...string) { h.modal = &modal{kind: "message", lines: lines} }
@@ -1039,17 +1134,13 @@ func (h *Hub) modalKey(msg tea.KeyPressMsg) tea.Cmd {
 				m.input.CursorEnd()
 				h.refilter()
 			}
-		case "enter", "alt+enter":
+		case "enter":
 			if m.cursor >= len(m.choices) {
 				return nil
 			}
-			where := m.where
-			if key == "alt+enter" {
-				where = launch.Window
-			}
 			r := m.choices[m.cursor]
 			closeModal()
-			return h.startNew(r, where, m.extra)
+			return h.startNew(r, m.extra)
 		default:
 			return h.modalEdit(msg)
 		}
@@ -1061,14 +1152,10 @@ func (h *Hub) modalKey(msg tea.KeyPressMsg) tea.Cmd {
 			m.cursor = max(0, m.cursor-1)
 		case "down":
 			m.cursor = min(len(m.choices)-1, m.cursor+1)
-		case "enter", "right", "alt+enter":
-			where := m.where
-			if key == "alt+enter" {
-				where = launch.Window
-			}
+		case "enter", "right":
 			r := m.choices[m.cursor]
 			closeModal()
-			return h.startNew(r, where, m.extra)
+			return h.startNew(r, m.extra)
 		}
 	case "sheet":
 		o := m.options[m.cursor]
@@ -1083,16 +1170,12 @@ func (h *Hub) modalKey(msg tea.KeyPressMsg) tea.Cmd {
 			m.values[m.cursor] = (m.values[m.cursor] + len(o.Choices) - 1) % len(o.Choices)
 		case "right", "space":
 			m.values[m.cursor] = (m.values[m.cursor] + 1) % len(o.Choices)
-		case "enter", "alt+enter":
+		case "enter":
 			// Non-nil, even with every option at its default: from the
 			// sheet, an app starts right away rather than opening its page.
 			extra := append([]string{}, sheetArgs(m)...)
 			closeModal()
-			where := launch.Here
-			if key == "alt+enter" {
-				where = launch.Window
-			}
-			return h.activate(where, extra)
+			return h.activate(extra)
 		}
 	}
 	return nil

@@ -153,5 +153,6 @@ var Claude = &Adapter{
 	// omarchy-agent adds this too; without Omarchy topdown adds it itself.
 	LaunchArgs: []string{"--permission-mode", "auto"},
 	Options:    claudeOptions,
+	Prompt:     positional,
 	Sessions:   claudeStore{fileStore{agent: "claude", pattern: ".claude/projects/*/*.jsonl", parse: parseClaude}},
 }

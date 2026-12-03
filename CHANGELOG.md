@@ -8,6 +8,26 @@ set the version. From 0.12.0 on, versions follow the rules in
 
 ## [Unreleased]
 
+### Added
+- **↑ Upgrade to X.Y.Z available** at the bottom of Apps when a newer release
+  is out. Enter there opens your default agent in a new window with how to
+  upgrade this install (pacman, apt, dnf or `bin/install`) and a short
+  changelog of the new versions, and closes topdown so the install doesn't
+  clash with it.
+
+### Changed
+- **Breaking:** topdown is a launcher. Enter opens what you pick in a new
+  terminal window, in the conversation's folder, and the hub stays open; its
+  ● markers refresh when you come back to it. Alt-Enter is gone, and nothing
+  runs in the hub's own terminal any more (`topdown launch` and
+  `topdown resume` still do).
+
+### Fixed
+- Agent windows showed topdown's icon in the bar: they shared the hub's
+  window class, which topdown's desktop entry claims. The hub's window is
+  now class `topdown`, and agent windows keep their terminal's own, so a bar
+  that recognises agents by title (Claude Code) shows their icon.
+
 ## [0.12.0] - 2026-12-01
 
 ### Added
