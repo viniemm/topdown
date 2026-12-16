@@ -57,13 +57,15 @@ Suggested Hyprland bindings (`~/.config/hypr/bindings.lua` on Omarchy):
 - **Omarchy is optional.** When `omarchy-agent` exists, agents launch through
   it (auto-permission flags, account pinning), via a PATH shim that adds resume and extra arguments. Plan usage is
   read (never written) from `~/.local/state/omarchy/agents/usage/`. Without
-  Omarchy, agents run directly.
+  Omarchy, and for agents `omarchy-agent` doesn't launch (Kiro, Command Code),
+  agents run directly.
 - **Conversations** are read from each agent's store: Claude
   `~/.claude/projects`, Pi `~/.pi/agent/sessions`, omp `~/.omp/agent/sessions`,
   Hermes `~/.hermes/state.db`, Antigravity
   `~/.gemini/antigravity-cli/conversation_summaries.db`. Only rename and delete
   write: Claude gets a `custom-title` entry, Pi a `session_info` entry, Hermes
-  its own `hermes sessions rename/delete`; deleted files go to the freedesktop
+  its own `hermes sessions rename/delete`, Antigravity
+  `agy conversations clean` (delete only); deleted files go to the freedesktop
   Trash (restorable). Open Claude conversations are detected from
   `~/.claude/sessions/<pid>.json`.
 - **Config:** `~/.config/topdown/apps.json` (migrated from Omarchy's
@@ -81,7 +83,8 @@ Suggested Hyprland bindings (`~/.config/hypr/bindings.lua` on Omarchy):
   (pacman, apt, dnf or `bin/install`), the commands that upgrade it, and the
   new versions' changelogs, and closes topdown so the install doesn't clash
   with it. The default agent has to take a first message (Claude Code, Codex,
-  Pi, omp, Grok, OpenCode, Copilot or Antigravity); with any other, it says
+  Pi, omp, Grok, OpenCode, Copilot, Antigravity, Cursor, Qwen Code, Kilo, Ori,
+  Muse, MiniMax Code or Devin); with any other, it says
   so and links to the latest release.
 
 ## Install

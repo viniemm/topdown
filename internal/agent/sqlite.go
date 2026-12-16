@@ -1,6 +1,7 @@
 package agent
 
-// Agents whose sessions live in SQLite: Hermes and Antigravity (read-only access).
+// Agents whose sessions live in SQLite: Hermes and Antigravity. The databases
+// are only read; renames and deletes go through each agent's own command.
 
 import (
 	"cmp"
@@ -112,14 +113,15 @@ var Hermes = &Adapter{
 	Sessions:    hermesStore{},
 }
 
-// ---- Antigravity (no delete or rename command, so those stay unsupported) ----
+// ---- Antigravity (no rename command, so renaming stays unsupported) ----
 
 func agySessions(limit int, sid string) []Session {
 	file := filepath.Join(util.Home(), ".gemini/antigravity-cli/conversation_summaries.db")
-	where := ""
+	// Subagents' conversations (nesting_depth > 0) belong to their parent's.
+	where := "where nesting_depth = 0"
 	args := []any{limit}
 	if sid != "" {
-		where, args = "where conversation_id = ?", []any{sid, 1}
+		where, args = where+" and conversation_id = ?", []any{sid, 1}
 	}
 	q := `select conversation_id, title, preview, last_modified_time, workspace_uris
 	 from conversation_summaries ` + where + ` order by last_modified_time desc limit ?`
@@ -154,5 +156,30 @@ type agyStore struct{}
 func (agyStore) List(limit int) []Session      { return agySessions(limit, "") }
 func (agyStore) Get(id string) (Session, bool) { return only(agySessions(1, id)) }
 func (agyStore) ResumeArgs(id string) []string { return []string{"--conversation", id} }
+func (agyStore) Delete(s Session) error {
+	return runTool("agy", "conversations", "clean", "--yes", s.ID)
+}
 
-var Agy = &Adapter{ID: "agy", Label: "Antigravity", Bin: "agy", Prompt: flag("--prompt-interactive"), Sessions: agyStore{}}
+// Antigravity flags (from `agy --help`, 1.5.32). The first choice is agy's default.
+var agyOptions = []Option{
+	{Key: "effort", Label: "Effort", Choices: []string{"default", "none", "low", "medium", "high", "xhigh", "max"},
+		Help: "--effort", Args: func(v string) []string { return []string{"--effort", v} }},
+	{Key: "mode", Label: "Mode", Choices: []string{"default", "accept-edits", "auto", "plan"},
+		Help: "--mode", Args: func(v string) []string { return []string{"--mode", v} }},
+	{Key: "sandbox", Label: "Sandbox", Choices: []string{"off", "on"},
+		Help: "--sandbox: terminal restrictions on", Args: func(v string) []string {
+			if v == "on" {
+				return []string{"--sandbox"}
+			}
+			return nil
+		}},
+}
+
+var Agy = &Adapter{
+	ID: "agy", Label: "Antigravity", Bin: "agy",
+	// omarchy-agent adds this too; without Omarchy topdown adds it itself.
+	LaunchArgs: []string{"--dangerously-skip-permissions"},
+	Options:    agyOptions,
+	Prompt:     flag("--prompt-interactive"),
+	Sessions:   agyStore{},
+}

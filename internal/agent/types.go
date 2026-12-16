@@ -71,6 +71,9 @@ type Adapter struct {
 // positional: the first message is the last argument (claude "…").
 func positional(text string) []string { return []string{text} }
 
+// dashed: the first message after --, so one starting with a dash stays a message.
+func dashed(text string) []string { return []string{"--", text} }
+
 // flag: the first message follows a flag (opencode --prompt "…").
 func flag(name string) func(string) []string {
 	return func(text string) []string { return []string{name, text} }

@@ -42,7 +42,7 @@ func agentSpec(agentID string, args []string, cwd string, where Where) Spec {
 	if wd, _ := os.Getwd(); cwd == "" && wd == util.Home() {
 		cwd = config.Workdir()
 	}
-	if omarchy.Present() {
+	if omarchy.Present() && omarchy.Launches(agentID) {
 		shim := omarchy.EnsureShim()
 		env := map[string]string{
 			"TOPDOWN_AGENT": agentID,

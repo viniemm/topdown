@@ -92,6 +92,12 @@ func RefreshUsage(id string) {
 
 // ---- launching through omarchy-agent ----
 
+// Launches reports whether omarchy-agent knows how to start the agent; one it
+// doesn't (it dropped Kiro and Command Code) is launched directly instead.
+func Launches(agentID string) bool {
+	return exec.Command("omarchy-agent", "--check", "--agent", agentID).Run() == nil
+}
+
 func shimDir() string { return filepath.Join(util.DataHome(), "topdown/shim") }
 
 // EnsureShim writes two stand-ins for PATH. omarchy-agent builds each agent's

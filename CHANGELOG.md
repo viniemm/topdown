@@ -8,6 +8,26 @@ set the version. From 0.12.0 on, versions follow the rules in
 
 ## [Unreleased]
 
+### Added
+- Antigravity conversations can be deleted (through
+  `agy conversations clean`), and its launch sheet offers Effort, Mode and
+  Sandbox.
+- More agents start on a first message, the way `omarchy-agent` passes one:
+  Cursor, Qwen Code, Kilo, Ori, Muse, MiniMax Code and Devin, so the
+  ↑ Upgrade row works with them as the default agent.
+
+### Changed
+- Agent names match Omarchy's: Cursor CLI, Muse Code, DeepSeek Harness,
+  Devin CLI.
+
+### Fixed
+- Antigravity launched without Omarchy now skips permission prompts
+  (`--dangerously-skip-permissions`), as it does under Omarchy, and
+  subagents' conversations no longer show up as conversations of their own.
+- Kiro and Command Code launch again under Omarchy: `omarchy-agent` no longer
+  knows them, so topdown runs them directly. Ori launched without Omarchy
+  starts its agent (`ori code`).
+
 ## [0.13.0] - 2026-12-03
 
 ### Added
